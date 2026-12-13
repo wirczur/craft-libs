@@ -1431,3 +1431,32 @@ fn static_faces_do_not_count_toward_the_added_face_limit() {
     assert_eq!(cat.remove_added(Source::Document), 1);
     cat.add_bytes(regular.to_vec(), Source::Document, &limits).unwrap();
 }
+
+use crate::static_snapshot::{StaticSnapshot, build_static_snapshot};
+
+/// A snapshot records a static font's faces, so a start lists them without parsing the font again: the catalog lists
+/// the same faces with or without it. Bytes the snapshot doesn't record are read as usual.
+#[test]
+fn a_static_snapshot_lists_the_same_faces_and_reads_unrecorded_fonts_as_usual() {
+    let root = temp("snapshot");
+    let regular: &'static [u8] = Box::leak(font(&spec("Snap Sans", "Regular", 400)).into_boxed_slice());
+    let bold: &'static [u8] = Box::leak(font(&spec("Snap Sans", "Bold", 700)).into_boxed_slice());
+    let plain = Catalog::new(linux_env(&root)).with_font_service(false);
+    plain.add_static(regular, Source::Bundled).unwrap();
+    let json = build_static_snapshot(&[(regular, Source::Bundled)]).to_json().unwrap();
+    let snapshot = StaticSnapshot::from_json(&json).expect("the snapshot reads back");
+
+    let recorded = Catalog::new(linux_env(&root)).with_font_service(false);
+    recorded.set_static_snapshot(snapshot.clone());
+    recorded.add_static(regular, Source::Bundled).unwrap();
+    let shape = |c: &Catalog| c.styles("Snap Sans").iter().map(|f| (f.style.clone(), f.weight.to_bits(), f.index)).collect::<Vec<_>>();
+    assert_eq!(shape(&recorded), shape(&plain));
+    assert_eq!(recorded.listed_families(), plain.listed_families());
+
+    let other = Catalog::new(linux_env(&root)).with_font_service(false);
+    other.set_static_snapshot(snapshot);
+    other.add_static(bold, Source::Bundled).unwrap();
+    let styles = other.styles("Snap Sans");
+    assert_eq!(styles.len(), 1, "the unrecorded bold font is read");
+    assert_eq!(styles[0].style, "Bold");
+}

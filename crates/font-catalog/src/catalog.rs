@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, RwLock, Weak};
 use std::time::{Duration, SystemTime};
 
 use crate::scan::{self, Face, FaceInfo, IndexedStamp, Source, norm, style_italic, style_weight, style_width};
+use crate::static_snapshot::StaticSnapshot;
 use crate::{FaceData, FontEnv, Os, font_dirs, font_store_dir};
 
 /// Lists font files that the platform's font service knows outside the font folders. Called by
@@ -493,6 +494,8 @@ struct Added {
     pending: Vec<(u64, Source)>,
     /// The [`Limits`] each file added with [`Catalog::add_file`] was admitted under, by path and source.
     files: HashMap<(PathBuf, Source), AddedFile>,
+    /// The recorded faces of static fonts ([`Catalog::set_static_snapshot`]), read instead of the fonts themselves.
+    snapshot: Option<StaticSnapshot>,
 }
 
 /// The limits a file added with [`Catalog::add_file`] was admitted under, which a scan that reads it again keeps.
@@ -1111,7 +1114,8 @@ impl Catalog {
         let before = added.faces.len();
         for (blob, source) in std::mem::take(&mut added.pending) {
             let Some(&Blob::Static(bytes, _)) = added.blobs.get(&blob) else { continue };
-            let mut faces = scan::data_faces(bytes, u32::MAX, None, source);
+            let recorded = added.snapshot.as_ref().and_then(|s| s.faces_for(bytes, source));
+            let mut faces = recorded.unwrap_or_else(|| scan::data_faces(bytes, u32::MAX, None, source));
             if faces.is_empty() {
                 added.blobs.remove(&blob);
                 continue;
@@ -1324,6 +1328,13 @@ impl Catalog {
             f.info.blob = Some(blob);
         }
         Ok(self.push_added(added, faces))
+    }
+
+    /// Use `snapshot`'s recorded faces for the static fonts it was built from ([`crate::build_static_snapshot`]), so
+    /// they are not parsed again. A font whose bytes the snapshot doesn't match is read as usual. Fonts already read
+    /// are not changed.
+    pub fn set_static_snapshot(&self, snapshot: StaticSnapshot) {
+        lock(&self.added).snapshot = Some(snapshot);
     }
 
     /// Add the faces of a font file the app carries in its binary (a font or a collection) for this session, as
