@@ -619,8 +619,9 @@ impl Catalog {
     }
 
     /// Start the first scan on a background thread, so the first lookup doesn't wait for all of
-    /// it. Does nothing once it has started or run, or when no thread can be started (the first
-    /// lookup then scans).
+    /// it. Does nothing once it has started or run. Where no thread can be started (the web build),
+    /// it scans on the calling thread instead, so callers that wait for [`Catalog::is_ready`]
+    /// without making a lookup (the font picker) don't wait for ever.
     pub fn scan_in_background(self: &Arc<Self>) {
         drop(self.start_background_scan());
     }
@@ -633,7 +634,9 @@ impl Catalog {
         let me = Arc::clone(self);
         let thread = std::thread::Builder::new().name("font-catalog-scan".into()).spawn(move || me.background_scan());
         if thread.is_err() {
-            self.scanning.store(false, Ordering::Release);
+            // No threads here (wasm32-unknown-unknown): scan now. `background_scan` marks the
+            // catalog ready, or clears `scanning` when the scan fails.
+            self.background_scan();
         }
         thread.ok()
     }
