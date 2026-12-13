@@ -1,13 +1,14 @@
 //! Reading face records from font files: the table directory and the `name`, `OS/2` and `fvar`
 //! tables, never the whole file.
 
+use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 
 use skrifa::raw::{FileRef, TableProvider};
 use skrifa::{MetadataProvider, string::StringId};
 
 /// Where a face comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Source {
     /// Installed on the system: a platform font folder or the platform's font service.
     System,
@@ -24,7 +25,7 @@ pub enum Source {
 }
 
 /// A name in one language, from the font's `name` table.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LocalizedName {
     /// The record's BCP 47 language tag (`ja`, `zh-Hant`), when the font says.
     pub language: Option<String>,
@@ -33,7 +34,7 @@ pub struct LocalizedName {
 }
 
 /// The kind of outlines a face draws: the first of its outline tables found.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[non_exhaustive]
 pub enum Outlines {
     /// `glyf` table.
@@ -59,7 +60,7 @@ impl Outlines {
 
 /// One face of an installed or added font: one face of a file, or one named instance of a
 /// variable font.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FaceInfo {
     /// The family: the typographic family name (name ID 16), else the family name (ID 1), in
     /// English when the font has an English record.
@@ -115,9 +116,12 @@ pub struct FaceInfo {
     /// Where it comes from.
     pub source: Source,
     /// For a face added as bytes: which of the catalog's added blobs holds it.
+    #[serde(skip)]
     pub(crate) blob: Option<u64>,
+    #[serde(skip)]
     pub(crate) indexed_stamp: IndexedStamp,
     /// The platform does not list the face as available ([`FaceInfo::is_hidden`]).
+    #[serde(skip)]
     pub(crate) hidden: bool,
 }
 
@@ -169,7 +173,7 @@ pub(crate) struct Face {
 }
 
 /// Every name a face answers to besides its family and style, normalized ([`norm`]).
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub(crate) struct Keys {
     /// Its family in every language, typographic else legacy.
     pub families: Vec<String>,

@@ -39,6 +39,7 @@ mod segments;
 /// Bounded SFNT face metadata discovery over caller-provided random-access readers.
 pub mod sfnt;
 mod shape;
+mod static_snapshot;
 mod suitcase;
 pub mod system;
 mod visual_order;
@@ -58,6 +59,7 @@ pub use plan_cache::ShapePlanCache;
 pub use scan::{FaceInfo, LocalizedName, Outlines, Source, is_font_file, style_italic, style_weight, style_width};
 pub use segments::SegmentBoundary;
 pub use shape::{RunGlyph, RunInput, ShapeRunError, shape_run};
+pub use static_snapshot::{StaticSnapshot, build_static_snapshot};
 pub use visual_order::{VisualGlyph, visual_order};
 
 #[cfg(test)]
